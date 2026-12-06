@@ -4,7 +4,8 @@ import cors from "cors";
 import session from "express-session";
 import type { SessionOptions } from "express-session";
 import Lab5 from "./Lab5";
-import db from "./Kambaz/Database";
+import Lab6 from "./Lab6";
+import { connectDatabase, seedDatabase } from "./Kambaz/Database";
 import UserRoutes from "./Kambaz/Users/routes";
 import CourseRoutes from "./Kambaz/Courses/routes";
 import ModuleRoutes from "./Kambaz/Modules/routes";
@@ -56,14 +57,21 @@ app.use(session(sessionOptions));
 app.use(express.json());
 
 app.get("/", (req, res) => {
-  res.send("Kambaz Node server is running. Try /lab5/welcome or /api/courses");
+  res.send("Kambaz Node server is running. Try /lab6/status, /lab5/welcome or /api/courses");
 });
 
 Lab5(app);
-UserRoutes(app, db);
-CourseRoutes(app, db);
-ModuleRoutes(app, db);
-AssignmentRoutes(app, db);
+Lab6(app);
+UserRoutes(app);
+CourseRoutes(app);
+ModuleRoutes(app);
+AssignmentRoutes(app);
+
+// Connect to MongoDB first, then fill empty collections with the starter data.
+// The server still starts without a database so /lab6/status can report the problem.
+connectDatabase()
+  .then((connected) => (connected ? seedDatabase() : undefined))
+  .catch((error) => console.error("Database startup problem:", error?.message ?? error));
 
 // On Vercel the platform calls the exported app; everywhere else we listen.
 if (!process.env.VERCEL) {
