@@ -5,14 +5,20 @@ import TodosDao from "./dao";
 export default function Lab6(app: Express) {
   const dao = TodosDao();
 
-  // Is the server connected to MongoDB?
+  // Is the server connected to MongoDB? Always answers 200 with a status object.
   app.get("/lab6/status", (req: Request, res: Response) => {
     const connected = mongoose.connection.readyState === 1;
-    res.status(connected ? 200 : 503).json({
+    const configured = Boolean(process.env.DATABASE_CONNECTION_STRING);
+    const status: Record<string, unknown> = {
       server: "running",
+      mongo: connected,
       database: connected ? "connected" : "not connected",
       name: connected ? mongoose.connection.name : null,
-    });
+      connectionStringSet: configured,
+    };
+    // Only say something extra when there is a problem. The string itself is never shown.
+    if (!configured) status.note = "DATABASE_CONNECTION_STRING is not set";
+    res.json(status);
   });
 
   // Todos CRUD. ?completed=true gives only the finished ones.

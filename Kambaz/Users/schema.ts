@@ -5,7 +5,7 @@ const userSchema = new mongoose.Schema(
   {
     _id: { type: String, required: true },
     username: { type: String, required: true, unique: true },
-    password: { type: String, required: true },
+    password: { type: String, default: "" },
     firstName: { type: String, default: "" },
     lastName: { type: String, default: "" },
     email: { type: String, default: "" },
