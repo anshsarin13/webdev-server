@@ -1,37 +1,34 @@
 import { randomUUID } from "node:crypto";
-import type { Database } from "../Database";
+import model from "./model";
+import courseModel from "../Courses/model";
+import userModel from "../Users/model";
 
-export default function EnrollmentsDao(db: Database) {
-  const findAllEnrollments = () => db.enrollments;
+export default function EnrollmentsDao() {
+  const findAllEnrollments = () => model.find().lean();
   const findEnrollmentsForUser = (userId: string) =>
-    db.enrollments.filter((e) => e.user === userId);
-  const findCoursesForUser = (userId: string) => {
-    const courseIds = new Set(
-      db.enrollments.filter((e) => e.user === userId).map((e) => e.course),
-    );
-    return db.courses.filter((course) => courseIds.has(course._id));
+    model.find({ user: userId }).lean();
+  // Many to many: look up the enrollments, then load the courses (or users) they point to.
+  const findCoursesForUser = async (userId: string) => {
+    const enrollments = await model.find({ user: userId }).lean();
+    const courseIds = enrollments.map((e) => e.course);
+    return courseModel.find({ _id: { $in: courseIds } }).lean();
   };
-  const findUsersForCourse = (courseId: string) => {
-    const userIds = new Set(
-      db.enrollments.filter((e) => e.course === courseId).map((e) => e.user),
-    );
-    return db.users.filter((user) => userIds.has(user._id));
+  const findUsersForCourse = async (courseId: string) => {
+    const enrollments = await model.find({ course: courseId }).lean();
+    const userIds = enrollments.map((e) => e.user);
+    return userModel.find({ _id: { $in: userIds } }).lean();
   };
   const findEnrollment = (userId: string, courseId: string) =>
-    db.enrollments.find((e) => e.user === userId && e.course === courseId);
-  const enrollUserInCourse = (userId: string, courseId: string) => {
-    const existing = findEnrollment(userId, courseId);
+    model.findOne({ user: userId, course: courseId }).lean();
+  const enrollUserInCourse = async (userId: string, courseId: string) => {
+    const existing = await findEnrollment(userId, courseId);
     if (existing) return existing;
-    const enrollment = { _id: randomUUID(), user: userId, course: courseId };
-    db.enrollments = [...db.enrollments, enrollment];
-    return enrollment;
+    const created = await model.create({ _id: randomUUID(), user: userId, course: courseId });
+    return created.toObject();
   };
-  const unenrollUserFromCourse = (userId: string, courseId: string) => {
-    const before = db.enrollments.length;
-    db.enrollments = db.enrollments.filter(
-      (e) => !(e.user === userId && e.course === courseId),
-    );
-    return db.enrollments.length < before;
+  const unenrollUserFromCourse = async (userId: string, courseId: string) => {
+    const result = await model.deleteOne({ user: userId, course: courseId });
+    return result.deletedCount > 0;
   };
   return {
     findAllEnrollments,

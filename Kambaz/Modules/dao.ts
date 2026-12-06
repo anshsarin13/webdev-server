@@ -1,32 +1,22 @@
 import { randomUUID } from "node:crypto";
-import type { Database, Module } from "../Database";
+import model from "./model";
+import type { Module } from "../Database";
 
-export default function ModulesDao(db: Database) {
+export default function ModulesDao() {
   const findModulesForCourse = (courseId: string) =>
-    db.modules.filter((module) => module.course === courseId);
-  const findModuleById = (moduleId: string) =>
-    db.modules.find((module) => module._id === moduleId);
-  const createModule = (module: Partial<Module>) => {
-    const newModule = {
-      description: "",
-      lessons: [],
-      ...module,
-      _id: randomUUID(),
-    } as Module;
-    db.modules = [...db.modules, newModule];
-    return newModule;
+    model.find({ course: courseId }).lean();
+  const findModuleById = (moduleId: string) => model.findById(moduleId).lean();
+  const createModule = async (module: Partial<Module>) => {
+    const created = await model.create({ ...module, _id: randomUUID() });
+    return created.toObject();
   };
   const updateModule = (moduleId: string, updates: Partial<Module>) => {
-    const existing = findModuleById(moduleId);
-    if (!existing) return undefined;
-    const updated = { ...existing, ...updates, _id: moduleId } as Module;
-    db.modules = db.modules.map((m) => (m._id === moduleId ? updated : m));
-    return updated;
+    const { _id, ...rest } = updates as Partial<Module> & { _id?: string };
+    return model.findByIdAndUpdate(moduleId, { $set: rest }, { new: true }).lean();
   };
-  const deleteModule = (moduleId: string) => {
-    const before = db.modules.length;
-    db.modules = db.modules.filter((module) => module._id !== moduleId);
-    return db.modules.length < before;
+  const deleteModule = async (moduleId: string) => {
+    const result = await model.deleteOne({ _id: moduleId });
+    return result.deletedCount > 0;
   };
   return { findModulesForCourse, findModuleById, createModule, updateModule, deleteModule };
 }

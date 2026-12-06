@@ -1,48 +1,37 @@
 import { randomUUID } from "node:crypto";
-import type { Database, User } from "../Database";
+import model from "./model";
+import enrollmentModel from "../Enrollments/model";
+import type { User } from "../Database";
 
-export default function UsersDao(db: Database) {
-  const findAllUsers = () => db.users;
-  const findUserById = (userId: string) =>
-    db.users.find((user) => user._id === userId);
+// All DAO functions talk to MongoDB, so they return promises.
+export default function UsersDao() {
+  const findAllUsers = () => model.find().lean();
+  const findUserById = (userId: string) => model.findById(userId).lean();
   const findUserByUsername = (username: string) =>
-    db.users.find((user) => user.username === username);
+    model.findOne({ username }).lean();
   const findUserByCredentials = (username: string, password: string) =>
-    db.users.find(
-      (user) => user.username === username && user.password === password,
-    );
-  const findUsersByRole = (role: string) =>
-    db.users.filter((user) => user.role === role);
-  const createUser = (user: Partial<User>) => {
-    const newUser = {
-      firstName: "",
-      lastName: "",
-      email: "",
-      role: "STUDENT",
-      loginId: "",
-      section: "",
-      lastActivity: "",
-      totalActivity: "",
-      username: "",
-      password: "",
-      ...user,
-      _id: randomUUID(),
-    } as User;
-    db.users = [...db.users, newUser];
-    return newUser;
+    model.findOne({ username, password }).lean();
+  const findUsersByRole = (role: string) => model.find({ role }).lean();
+  // Find users whose first or last name has the text in it (case insensitive).
+  const findUsersByPartialName = (partialName: string) => {
+    const safe = partialName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const regex = new RegExp(safe, "i");
+    return model
+      .find({ $or: [{ firstName: { $regex: regex } }, { lastName: { $regex: regex } }] })
+      .lean();
   };
-  const updateUser = (userId: string, updates: Partial<User>) => {
-    const existing = findUserById(userId);
-    if (!existing) return undefined;
-    const updated = { ...existing, ...updates, _id: userId } as User;
-    db.users = db.users.map((user) => (user._id === userId ? updated : user));
-    return updated;
+  const createUser = async (user: Partial<User>) => {
+    const created = await model.create({ ...user, _id: randomUUID() });
+    return created.toObject();
   };
-  const deleteUser = (userId: string) => {
-    const before = db.users.length;
-    db.users = db.users.filter((user) => user._id !== userId);
-    db.enrollments = db.enrollments.filter((e) => e.user !== userId);
-    return db.users.length < before;
+  const updateUser = async (userId: string, updates: Partial<User>) => {
+    const { _id, ...rest } = updates as Partial<User> & { _id?: string };
+    return model.findByIdAndUpdate(userId, { $set: rest }, { new: true }).lean();
+  };
+  const deleteUser = async (userId: string) => {
+    const result = await model.deleteOne({ _id: userId });
+    await enrollmentModel.deleteMany({ user: userId });
+    return result.deletedCount > 0;
   };
   return {
     findAllUsers,
@@ -50,6 +39,7 @@ export default function UsersDao(db: Database) {
     findUserByUsername,
     findUserByCredentials,
     findUsersByRole,
+    findUsersByPartialName,
     createUser,
     updateUser,
     deleteUser,
